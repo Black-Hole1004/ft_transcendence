@@ -57,3 +57,4 @@ hvac
 google-api-python-client
 google_auth_oauthlib
 cryptography
+psutil

@@ -1,0 +1,78 @@
+# Run the whole app on your own machine: docker compose -f docker-compose.local.yml up --build
+# Then open https://localhost
+name: transcendence-local
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: transcendence
+      POSTGRES_USER: transcendence
+      POSTGRES_PASSWORD: local-only-password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transcendence -d transcendence"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./app/backend
+      dockerfile: Dockerfile.local
+    environment:
+      PYTHONUNBUFFERED: "1"
+      DJANGO_SETTINGS_MODULE: core.settings
+      HOSTNAME_ENV: localhost
+      PORT_ENV: "443"
+      REDIS_HOST: redis
+      POSTGRES_HOST: db
+      POSTGRES_DB: transcendence
+      POSTGRES_USER: transcendence
+      POSTGRES_PASSWORD: local-only-password
+      # Local-only value. Never reuse it on a public server.
+      SECRET_KEY: local-development-key-do-not-use-in-production-0123456789
+      # Optional: set these in your shell to enable "Continue with Google / 42".
+      SOCIAL_AUTH_GOOGLE_OAUTH2_KEY: ${SOCIAL_AUTH_GOOGLE_OAUTH2_KEY:-}
+      SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET: ${SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET:-}
+      SOCIAL_AUTH_INTRA42_KEY: ${SOCIAL_AUTH_INTRA42_KEY:-}
+      SOCIAL_AUTH_INTRA42_SECRET: ${SOCIAL_AUTH_INTRA42_SECRET:-}
+    volumes:
+      - profile-pictures:/app/backend/profile_pictures
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build:
+      context: ./app/frontend
+      dockerfile: Dockerfile.local
+    ports:
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./app/local/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./app/backend/badges:/srv/badges:ro
+      - profile-pictures:/srv/profile_pictures:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  profile-pictures:

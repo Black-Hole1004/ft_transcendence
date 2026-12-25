@@ -6,6 +6,26 @@ We implemented both the mandatory base and several major modules, aiming for a c
 
 ---
 
+## ▶️ Run it locally
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Apple Silicon or Intel).
+
+```bash
+docker compose -f docker-compose.local.yml up --build
+```
+
+Then open **https://localhost** in Chrome. The certificate is self-signed, so choose **Advanced → Proceed to localhost** once.
+
+- The first build takes a few minutes. The database starts empty, so sign up to create an account.
+- To play an online match by yourself, sign up a second account in an Incognito window.
+- Stop it with `Ctrl+C`. Add `docker compose -f docker-compose.local.yml down -v` to erase the database.
+- "Continue with Google / 42" needs your own OAuth keys exported as `SOCIAL_AUTH_GOOGLE_OAUTH2_KEY` / `_SECRET` and `SOCIAL_AUTH_INTRA42_KEY` / `_SECRET`.
+- 2FA codes are not emailed locally. Find them with `docker compose -f docker-compose.local.yml logs backend | grep "Generated OTP"`.
+
+This setup is for your own machine only. It skips the WAF, Vault and ELK services of `docker-compose.yml`.
+
+---
+
 ## 📌 Project Overview
 
 - Multiplayer Pong game (1v1 and private matchmaking)

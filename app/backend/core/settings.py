@@ -15,9 +15,11 @@ from datetime import timedelta
 import sys
 import hvac
 
-with open('/tmp/token.txt', 'r') as f:
-    root_token = f.read().strip()
-    f.close()
+try:
+    with open('/tmp/token.txt', 'r') as f:
+        root_token = f.read().strip()
+except FileNotFoundError:
+    root_token = None  # no Vault: secrets come from environment variables
 vault_url = os.environ.get('VAULT_ADDR')
 
 # print(root_token)
@@ -74,6 +76,15 @@ def get_vault_secret(token, secret_path):
     except Exception as e:
         return f"Error fetching secret: {str(e)}"
 
+def get_secret(secret_path, key):
+    """Read a secret from the environment, falling back to Vault."""
+    value = os.environ.get(key)
+    if value is not None:
+        return value
+    if root_token is None:
+        raise RuntimeError(f'Missing setting: set the {key} environment variable')
+    return get_vault_secret(root_token, secret_path)[key]
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -83,11 +94,11 @@ PORT = os.environ.get('PORT_ENV', '443')
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = get_vault_secret(root_token, 'django')['SECRET_KEY']
-SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = get_vault_secret(root_token, 'django')['SOCIAL_AUTH_GOOGLE_OAUTH2_KEY']
-SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = get_vault_secret(root_token, 'django')['SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET']
-SOCIAL_AUTH_INTRA42_KEY = get_vault_secret(root_token, 'django')['SOCIAL_AUTH_INTRA42_KEY']
-SOCIAL_AUTH_INTRA42_SECRET = get_vault_secret(root_token, 'django')['SOCIAL_AUTH_INTRA42_SECRET']
+SECRET_KEY = get_secret('django', 'SECRET_KEY')
+SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = get_secret('django', 'SOCIAL_AUTH_GOOGLE_OAUTH2_KEY')
+SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = get_secret('django', 'SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET')
+SOCIAL_AUTH_INTRA42_KEY = get_secret('django', 'SOCIAL_AUTH_INTRA42_KEY')
+SOCIAL_AUTH_INTRA42_SECRET = get_secret('django', 'SOCIAL_AUTH_INTRA42_SECRET')
 SOCIAL_AUTH_INTRA42_REDIRECT_URI = f'https://{HOSTNAME}/api/social-auth/complete/intra42/'
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -133,7 +144,7 @@ SOCIALACCOUNT_PROVIDERS = {
     },
 }
 
-# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
@@ -185,11 +196,13 @@ TEMPLATES = [
 WSGI_APPLICATION = 'core.wsgi.application'
 ASGI_APPLICATION = 'core.asgi.application'
 
+REDIS_HOST = os.environ.get('REDIS_HOST', 'redis')
+
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [("redis", 6379)],
+            "hosts": [(REDIS_HOST, 6379)],
         },
     },
 }
@@ -198,10 +211,10 @@ CHANNEL_LAYERS = {
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 #for postgres
-POSTGRES_DB = get_vault_secret(root_token, 'postgres')['POSTGRES_DB']
-POSTGRES_USER = get_vault_secret(root_token, 'postgres')['POSTGRES_USER']
-POSTGRES_PASSWORD = get_vault_secret(root_token, 'postgres')['POSTGRES_PASSWORD']
-POSTGRES_HOST = get_vault_secret(root_token, 'postgres')['POSTGRES_HOST']
+POSTGRES_DB = get_secret('postgres', 'POSTGRES_DB')
+POSTGRES_USER = get_secret('postgres', 'POSTGRES_USER')
+POSTGRES_PASSWORD = get_secret('postgres', 'POSTGRES_PASSWORD')
+POSTGRES_HOST = get_secret('postgres', 'POSTGRES_HOST')
 POSTGRES_PORT = 5432
 
 
@@ -359,7 +372,7 @@ SOCIAL_AUTH_INTRA42_SCOPE = ['public']
 CACHES = {
     'default': {
         'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': 'redis://redis:6379/1',  # Using Redis database 1 for caching
+        'LOCATION': f'redis://{REDIS_HOST}:6379/1',  # Using Redis database 1 for caching
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',
         }
